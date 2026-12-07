@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, MessageCircle, Sun, Moon, User, Settings, LogOut } from "lucide-react";
+import { Bell, CircleHelp, MessageCircle, Sun, Moon, User, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
@@ -9,11 +9,22 @@ import { useMapContext } from "@/contexts/MapContext";
 import { useRightPanel } from "@/contexts/RightPanelContext";
 import { useTheme } from "@/hooks/useTheme";
 import type { GeocodedPlace } from "@/types/geospatial";
+import { startFeatureTour } from "@/lib/featureTour";
 
-function TopBarIconButton({ icon: Icon, onClick, active, badge }: { icon: typeof Bell; onClick: () => void; active: boolean; badge?: number }) {
+function TopBarIconButton({ icon: Icon, onClick, active, badge, label, tourId }: {
+  icon: typeof Bell;
+  onClick: () => void;
+  active: boolean;
+  badge?: number;
+  label: string;
+  tourId?: string;
+}) {
   return (
     <button
       onClick={onClick}
+      title={label}
+      aria-label={label}
+      data-tour={tourId}
       className={cn(
         "relative w-9 h-9 flex items-center justify-center rounded-md",
         "transition-all duration-fast",
@@ -147,15 +158,35 @@ export function TopBar() {
 
   return (
     <header className="flex items-center h-12 px-4 gap-3 bg-white dark:bg-surface-1 border-b border-gray-200 dark:border-border-subtle flex-shrink-0">
-      <LocationSearch
-        onLocationSelect={handleLocationSelect}
-        placeholder="Search countries, regions, towns, or basins..."
-        className="flex-1 max-w-[520px]"
-      />
+      <div data-tour="location-search" className="flex-1 max-w-[520px]">
+        <LocationSearch
+          onLocationSelect={handleLocationSelect}
+          placeholder="Search countries, regions, towns, or basins..."
+          className="w-full"
+        />
+      </div>
 
       <div className="flex items-center gap-1 ml-auto">
-        <TopBarIconButton icon={Bell} onClick={() => navigate("/early-warning")} active={false} />
-        <TopBarIconButton icon={MessageCircle} onClick={() => rightPanel.open({ type: "ai" })} active={rightPanel.mode?.type === "ai"} />
+        <TopBarIconButton
+          icon={Bell}
+          onClick={() => navigate("/early-warning")}
+          active={false}
+          label="Early warning alerts"
+        />
+        <TopBarIconButton
+          icon={MessageCircle}
+          onClick={() => rightPanel.open({ type: "ai" })}
+          active={rightPanel.mode?.type === "ai"}
+          label="AI assistant"
+          tourId="ai-assistant"
+        />
+        <TopBarIconButton
+          icon={CircleHelp}
+          onClick={startFeatureTour}
+          active={false}
+          label="Take a feature tour"
+          tourId="feature-tour-help"
+        />
         <div className="w-px h-5 bg-gray-200 dark:bg-border-subtle mx-1" />
         <UserAvatar />
       </div>

@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { useRightPanel } from "@/contexts/RightPanelContext";
+import { FeatureTour } from "@/components/FeatureTour";
 
 const RightPanel = lazy(() => import("./RightPanel").then(({ RightPanel }) => ({ default: RightPanel })));
 
@@ -43,6 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </div>
+      <FeatureTour />
     </div>
   );
 }

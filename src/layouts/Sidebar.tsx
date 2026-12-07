@@ -79,10 +79,10 @@ export function Sidebar() {
   };
 
   const navItems = [
-    { label: "Map", icon: MapIcon, onClick: () => { rightPanel.close(); navigate("/"); }, active: location.pathname === "/" && !rightPanel.mode },
-    { label: "GeoWitness", icon: Satellite, onClick: () => { navigate("/"); rightPanel.open({ type: "geowitness" }); mapCtx.setSelectionMode(true); }, active: rightPanel.mode?.type === "geowitness" },
-    { label: "Early Warning", icon: Shield, onClick: () => navigate("/early-warning"), active: location.pathname === "/early-warning", badgeCount: alertCount },
-    { label: "Reports", icon: FileText, onClick: () => navigate("/reports"), active: location.pathname === "/reports" },
+    { label: "Map", icon: MapIcon, tourId: "nav-map", onClick: () => { rightPanel.close(); navigate("/"); }, active: location.pathname === "/" && !rightPanel.mode },
+    { label: "GeoWitness", icon: Satellite, tourId: "nav-geowitness", onClick: () => { navigate("/"); rightPanel.open({ type: "geowitness" }); mapCtx.setSelectionMode(true); }, active: rightPanel.mode?.type === "geowitness" },
+    { label: "Early Warning", icon: Shield, tourId: "nav-early-warning", onClick: () => navigate("/early-warning"), active: location.pathname === "/early-warning", badgeCount: alertCount },
+    { label: "Reports", icon: FileText, tourId: "nav-reports", onClick: () => navigate("/reports"), active: location.pathname === "/reports" },
   ];
 
   const openHistoryItem = (row: AnalysisHistoryRow) => {
@@ -120,6 +120,7 @@ export function Sidebar() {
             key={item.label}
             onClick={item.onClick}
             title={item.label}
+            data-tour={item.tourId}
             className={cn(
               "flex items-center w-full gap-2.5 px-2.5 py-2 rounded-md text-[13px] mb-0.5",
               "transition-all duration-fast",

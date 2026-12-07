@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { MapProvider } from "@/contexts/MapContext";
@@ -12,6 +12,7 @@ import { AppShell } from "@/layouts/AppShell";
 
 const DemoRecorder = lazy(() => import("./components/DemoRecorder"));
 const Home = lazy(() => import("./pages/Home"));
+const GuestDemo = lazy(() => import("./pages/GuestDemo"));
 const MapView = lazy(() => import("./pages/MapView"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
@@ -22,6 +23,35 @@ const SharedReport = lazy(() => import("./pages/SharedReport"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const [status, setStatus] = useState<"loading" | "signed-out" | "signed-in">("loading");
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setStatus(session ? "signed-in" : "signed-out");
+    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setStatus(session ? "signed-in" : "signed-out");
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (status === "signed-out") navigate("/auth", { replace: true });
+  }, [navigate, status]);
+
+  if (status !== "signed-in") {
+    return (
+      <div className="h-screen flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return children;
+}
 
 /**
  * `/` shows the marketing landing page (no shell chrome) for signed-out
@@ -77,12 +107,13 @@ const App = () => (
                 <Route path="/shared/:shareId" element={<SharedReport />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/demo" element={<GuestDemo />} />
 
                 {/* Map-centric shell */}
                 <Route path="/" element={<RootRoute />} />
-                <Route path="/reports" element={<AppShell><ReportsPage /></AppShell>} />
-                <Route path="/settings" element={<AppShell><SettingsPage /></AppShell>} />
-                <Route path="/early-warning" element={<AppShell><EarlyWarningPage /></AppShell>} />
+                <Route path="/reports" element={<RequireAuth><AppShell><ReportsPage /></AppShell></RequireAuth>} />
+                <Route path="/settings" element={<RequireAuth><AppShell><SettingsPage /></AppShell></RequireAuth>} />
+                <Route path="/early-warning" element={<RequireAuth><AppShell><EarlyWarningPage /></AppShell></RequireAuth>} />
 
                 {/* Retired routes - redirect so bookmarks don't 404 */}
                 <Route path="/dashboard" element={<Navigate to="/" replace />} />

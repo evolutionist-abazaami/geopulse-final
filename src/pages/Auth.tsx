@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { useTheme } from "@/hooks/useTheme";
@@ -15,6 +15,7 @@ const EASE = [0.4, 0, 0.2, 1] as const;
 
 const Auth = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   // This route renders before sign-in (outside the authenticated shell), so
   // it needs to apply the stored "geopulse-theme" preference itself - same
   // reasoning as Home.tsx.
@@ -358,7 +359,7 @@ const Auth = () => {
                 </div>
               </div>
 
-              <Tabs defaultValue="signin" className="w-full">
+              <Tabs defaultValue={searchParams.get("tab") === "signup" ? "signup" : "signin"} className="w-full">
                 <TabsList className="grid w-full grid-cols-2 mb-6 h-11 rounded-xl">
                   <TabsTrigger value="signin" className="rounded-lg">Sign In</TabsTrigger>
                   <TabsTrigger value="signup" className="rounded-lg">Sign Up</TabsTrigger>

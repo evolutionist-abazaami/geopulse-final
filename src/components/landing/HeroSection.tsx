@@ -70,10 +70,10 @@ export function HeroSection() {
           </Link>
 
           <Link
-            to="/geowitness"
+            to="/demo"
             className="flex items-center gap-2 px-6 py-3.5 text-[15px] font-medium text-white/70 hover:text-white border border-white/15 rounded-xl hover:border-white/30 hover:bg-white/5 transition-all duration-300"
           >
-            Try Demo
+            Try 10-Minute Demo
           </Link>
         </motion.div>
       </div>

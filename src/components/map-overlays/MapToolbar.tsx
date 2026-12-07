@@ -53,14 +53,17 @@ export function MapToolbar() {
         </button>
       </div>
 
-      <MapLayerControls
-        is3DEnabled={mapCtx.is3DEnabled}
-        onToggle3D={mapCtx.setIs3DEnabled}
-        activeHeatmapLayer={mapCtx.activeHeatmapLayer}
-        onHeatmapLayerChange={mapCtx.setActiveHeatmapLayer}
-      />
+      <div data-tour="map-layers">
+        <MapLayerControls
+          is3DEnabled={mapCtx.is3DEnabled}
+          onToggle3D={mapCtx.setIs3DEnabled}
+          activeHeatmapLayer={mapCtx.activeHeatmapLayer}
+          onHeatmapLayerChange={mapCtx.setActiveHeatmapLayer}
+        />
+      </div>
       <button
         type="button"
+        data-tour="map-export"
         disabled={!mapCtx.mapReady || exporting}
         onClick={async () => {
           setExporting(true);
