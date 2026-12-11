@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import MapLibreMap, { type MapLibreMapHandle } from "@/components/MapLibreMap";
+import { useLiveLocation } from "@/contexts/LiveLocationContext";
 import { useMapContext } from "@/contexts/MapContext";
 import { MapToolbar } from "@/components/map-overlays/MapToolbar";
 import { AlertMarkers } from "@/components/map-overlays/AlertMarkers";
@@ -8,7 +9,12 @@ import { MapLegend } from "@/components/map-overlays/MapLegend";
 
 export default function MapView() {
   const mapCtx = useMapContext();
+  const { location } = useLiveLocation();
   const handleRef = useRef<MapLibreMapHandle>(null);
+  const center: [number, number] = location
+    ? [location.lat, location.lng]
+    : mapCtx.center;
+  const zoom = location ? 12 : mapCtx.zoom;
 
   useEffect(() => {
     mapCtx.registerMapHandle(handleRef.current);
@@ -22,8 +28,9 @@ export default function MapView() {
         <MapLibreMap
           ref={handleRef}
           onMapReady={mapCtx.registerMap}
-          center={mapCtx.center}
-          zoom={mapCtx.zoom}
+          liveLocation={location}
+          center={center}
+          zoom={zoom}
           className="h-full w-full"
           markers={mapCtx.markers}
           polygons={mapCtx.polygons}

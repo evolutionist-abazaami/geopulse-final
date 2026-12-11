@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { formatSharedLocation, isSharedLocation } from "./location.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -27,7 +28,15 @@ serve(async (req) => {
     }
     console.log('AI Assistant User:', user ? user.id : 'Guest');
 
-    const { messages } = await req.json();
+    const requestBody: unknown = await req.json();
+    if (!requestBody || typeof requestBody !== "object" || Array.isArray(requestBody)) {
+      return new Response(JSON.stringify({ error: 'Request body must be an object' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { messages, location } = requestBody as { messages?: unknown; location?: unknown };
 
     // Input validation
     if (!messages || !Array.isArray(messages)) {
@@ -39,6 +48,13 @@ serve(async (req) => {
 
     if (messages.length > 50) {
       return new Response(JSON.stringify({ error: 'Too many messages in conversation' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (location !== undefined && location !== null && !isSharedLocation(location)) {
+      return new Response(JSON.stringify({ error: 'Shared location is invalid' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -77,8 +93,9 @@ Current GeoPulse features:
 
     // Convert to OpenAI-style messages for Groq's chat completions API
     const recentMessages = messages.slice(-20);
+    const locationContext = isSharedLocation(location) ? formatSharedLocation(location) : "";
     const groqMessages = [
-      { role: 'system', content: systemPrompt },
+      { role: 'system', content: `${systemPrompt}${locationContext}` },
       ...recentMessages.map((m: any) => ({ role: m.role, content: m.content })),
     ];
 
