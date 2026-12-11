@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { useLiveLocation } from "@/contexts/LiveLocationContext";
 
 export type ChatMessage = {
   role: "user" | "assistant";
@@ -16,6 +17,12 @@ export const quickQuestions = [
  * Shared assistant chat state and SSE handling for the in-app AI panel.
  */
 export function useAiAssistant() {
+  const {
+    location,
+    isSharingLocation,
+    startSharingLocation,
+    stopSharingLocation,
+  } = useLiveLocation();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -63,6 +70,7 @@ export function useAiAssistant() {
               role: m.role,
               content: m.content,
             })),
+            location,
           }),
         }
       );
@@ -139,5 +147,15 @@ export function useAiAssistant() {
     }
   };
 
-  return { messages, input, setInput, isLoading, sendMessage };
+  return {
+    messages,
+    input,
+    setInput,
+    isLoading,
+    sendMessage,
+    location,
+    isSharingLocation,
+    startSharingLocation: () => startSharingLocation((message) => toast.error(message)),
+    stopSharingLocation,
+  };
 }

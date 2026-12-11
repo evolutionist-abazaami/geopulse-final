@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { TrendChart } from "@/components/charts/TrendChart";
+import { buildWeatherTrendData } from "@/utils/earlyWarning";
 import type { User } from "@supabase/supabase-js";
 
 type HazardAlert = {
@@ -141,6 +142,7 @@ export default function EarlyWarningPage() {
   const [isIngesting, setIsIngesting] = useState(false);
   const [isEvaluating, setIsEvaluating] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>("alerts");
+  const [trendRegion, setTrendRegion] = useState("");
 
   const [newThreshold, setNewThreshold] = useState({
     region_name: "", lat: "", lng: "", hazard_type: "flood", metric: "rainfall_mm", operator: ">", threshold_value: "",
@@ -188,11 +190,23 @@ export default function EarlyWarningPage() {
       const [alertsRes, thresholdsRes, obsRes] = await Promise.all([
         supabase.from("hazard_alerts").select("*").order("created_at", { ascending: false }).limit(50),
         supabase.from("monitoring_thresholds").select("*").order("created_at", { ascending: false }),
-        supabase.from("weather_observations").select("*").order("observation_date", { ascending: false }).limit(100),
+        supabase
+          .from("weather_observations")
+          .select("id,region_name,temperature_c,rainfall_mm,soil_moisture,wind_speed_kmh,humidity_percent,observation_date")
+          .order("observation_date", { ascending: false })
+          .limit(500),
       ]);
-      if (alertsRes.data) setAlerts(alertsRes.data);
-      if (thresholdsRes.data) setThresholds(thresholdsRes.data);
-      if (obsRes.data) setObservations(obsRes.data);
+      const queryError = alertsRes.error ?? thresholdsRes.error ?? obsRes.error;
+      if (queryError) throw queryError;
+
+      setAlerts(alertsRes.data);
+      setThresholds(thresholdsRes.data);
+      setObservations(obsRes.data);
+      setTrendRegion((current) =>
+        obsRes.data.some((observation) => observation.region_name === current)
+          ? current
+          : obsRes.data[0]?.region_name ?? ""
+      );
     } catch (err) {
       console.error("Load error:", err);
       toast.error("Failed to load early warning data");
@@ -220,7 +234,14 @@ export default function EarlyWarningPage() {
     try {
       const { data, error } = await supabase.functions.invoke("evaluate-hazards");
       if (error) throw error;
-      toast.success(`Evaluation complete: ${data.alerts_created} new alerts`);
+      if (!data || typeof data.alerts_created !== "number") {
+        throw new Error("The hazard evaluator returned an invalid response.");
+      }
+      const staleThresholds = data?.thresholds_skipped_stale_data;
+      const staleNote = typeof staleThresholds === "number" && staleThresholds > 0
+        ? `; ${staleThresholds} threshold(s) skipped because observations were stale or unverifiable`
+        : "";
+      toast.success(`Evaluation complete: ${data.alerts_created} new alerts${staleNote}`);
       await loadAllData();
     } catch (err: unknown) {
       toast.error("Failed to evaluate hazards: " + (err instanceof Error ? err.message : "Unknown error"));
@@ -262,17 +283,27 @@ export default function EarlyWarningPage() {
     if (!error) {
       setThresholds((prev) => prev.filter((t) => t.id !== id));
       toast.success("Threshold deleted");
+    } else {
+      toast.error("Failed to delete threshold: " + error.message);
     }
   };
 
   const handleToggleThreshold = async (id: string, isActive: boolean) => {
-    const { error } = await supabase.from("monitoring_thresholds").update({ is_active: isActive }).eq("id", id);
-    if (!error) setThresholds((prev) => prev.map((t) => (t.id === id ? { ...t, is_active: isActive } : t)));
+    const { error } = await supabase
+      .from("monitoring_thresholds")
+      .update({ is_active: isActive, is_triggered: false })
+      .eq("id", id);
+    if (error) {
+      toast.error("Failed to update threshold: " + error.message);
+    } else {
+      setThresholds((prev) => prev.map((t) => (t.id === id ? { ...t, is_active: isActive } : t)));
+    }
   };
 
   const handleMarkRead = async (id: string) => {
     const { error } = await supabase.from("hazard_alerts").update({ is_read: true }).eq("id", id);
     if (!error) setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, is_read: true } : a)));
+    else toast.error("Failed to mark alert as read: " + error.message);
   };
 
   const handleResolveAlert = async (id: string) => {
@@ -280,15 +311,7 @@ export default function EarlyWarningPage() {
     if (!error) {
       setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, is_resolved: true } : a)));
       toast.success("Alert resolved");
-    }
-  };
-
-  const getTrendData = (metric: string) => {
-    return observations
-      .filter((o) => o[metric as keyof WeatherObservation] !== null)
-      .map((o) => ({ date: new Date(o.observation_date).toLocaleDateString(), value: Number(o[metric as keyof WeatherObservation]) || 0 }))
-      .reverse()
-      .slice(0, 30);
+    } else toast.error("Failed to resolve alert: " + error.message);
   };
 
   const unreadCount = alerts.filter((a) => !a.is_read && !a.is_resolved).length;
@@ -357,7 +380,7 @@ export default function EarlyWarningPage() {
               </div>
               <div className="flex items-start gap-2.5">
                 <div className="h-5 w-5 rounded-full bg-brand-dim flex items-center justify-center text-[10px] font-bold text-brand mt-0.5 flex-shrink-0">2</div>
-                <p><strong className="text-gray-900 dark:text-v2-primary font-medium">Your thresholds are checked automatically.</strong> When scheduled evaluations run, each active threshold is compared with the nearest stored Open-Meteo record within 25 km. There is currently no maximum-age filter, so an alert may use stale data; check the provider time and ingestion time shown in its description.</p>
+                <p><strong className="text-gray-900 dark:text-v2-primary font-medium">Your thresholds are checked automatically.</strong> When scheduled evaluations run, each active threshold is compared with the nearest stored Open-Meteo record within 25 km. Records older than 90 minutes, missing a verifiable provider timestamp, or too far in the future are skipped. Alert descriptions show the provider observation time in UTC and when GeoPulse ingested the record.</p>
               </div>
               <div className="flex items-start gap-2.5">
                 <div className="h-5 w-5 rounded-full bg-brand-dim flex items-center justify-center text-[10px] font-bold text-brand mt-0.5 flex-shrink-0">3</div>
@@ -636,20 +659,33 @@ export default function EarlyWarningPage() {
                 <p className="text-[13px] text-gray-400 dark:text-v2-muted">No data to chart. Ingest weather data first.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
-                  <TrendChart data={getTrendData("temperature_c")} title="Temperature Trend (°C)" color="hsl(25 95% 53%)" />
+              <>
+                <div className="mb-3 max-w-xs space-y-1.5">
+                  <Label className="text-[11px] text-gray-400 dark:text-v2-muted uppercase tracking-[0.06em]">Region</Label>
+                  <Select value={trendRegion} onValueChange={setTrendRegion}>
+                    <SelectTrigger><SelectValue placeholder="Select region" /></SelectTrigger>
+                    <SelectContent>
+                      {Array.from(new Set(observations.map((observation) => observation.region_name)))
+                        .sort()
+                        .map((region) => <SelectItem key={region} value={region}>{region}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </div>
-                <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
-                  <TrendChart data={getTrendData("rainfall_mm")} title="Rainfall Trend (mm)" color="hsl(210 100% 50%)" />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
+                    <TrendChart data={buildWeatherTrendData(observations, "temperature_c", trendRegion)} title="Temperature Trend (°C)" color="hsl(25 95% 53%)" />
+                  </div>
+                  <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
+                    <TrendChart data={buildWeatherTrendData(observations, "rainfall_mm", trendRegion)} title="Rainfall Trend (mm)" color="hsl(210 100% 50%)" />
+                  </div>
+                  <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
+                    <TrendChart data={buildWeatherTrendData(observations, "soil_moisture", trendRegion)} title="Soil Moisture Trend" color="hsl(180 70% 45%)" />
+                  </div>
+                  <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
+                    <TrendChart data={buildWeatherTrendData(observations, "wind_speed_kmh", trendRegion)} title="Wind Speed Trend (km/h)" color="hsl(270 70% 55%)" />
+                  </div>
                 </div>
-                <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
-                  <TrendChart data={getTrendData("soil_moisture")} title="Soil Moisture Trend" color="hsl(180 70% 45%)" />
-                </div>
-                <div className="bg-white dark:bg-surface-1 border border-gray-200 dark:border-border-subtle rounded-xl p-4">
-                  <TrendChart data={getTrendData("wind_speed_kmh")} title="Wind Speed Trend (km/h)" color="hsl(270 70% 55%)" />
-                </div>
-              </div>
+              </>
             )}
           </div>
         )}

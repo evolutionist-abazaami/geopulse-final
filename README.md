@@ -13,6 +13,12 @@ model-generated explanations while keeping measurement provenance explicit.
   search findings are accepted. Nominatim is a community service with a strict
   usage policy and no application-wide rate limit in this prototype; see
   [`docs/DATA_SOURCES.md`](./docs/DATA_SOURCES.md) before increasing traffic.
+- **Live location sharing:** browser location tracking starts only after the
+  user selects **Share my live location** and grants browser permission. While
+  sharing is on, the map follows the device location and the latest coordinates,
+  reported accuracy, and capture time are included with AI assistant requests.
+  Location is held in page memory, not saved to the user's account, and is
+  cleared when sharing is stopped or the page is reloaded.
 - **Satellite measurements:** `analyze-satellite` requests Sentinel-2 MSI L2A
   statistics for studies starting on or after June 23, 2015. Older study
   periods use the date-appropriate Landsat Collection 2 Level-2 collection
@@ -52,7 +58,11 @@ model-generated explanations while keeping measurement provenance explicit.
 - **Weather and alerts:** `ingest-weather` stores Open-Meteo observations and
   the returned daily data. Open-Meteo `current.rain` is the preceding-interval
   value, not a daily accumulation. Thresholds can use `daily_rain_sum` to read
-  the matching date's `daily.rain_sum`.
+  the matching date's `daily.rain_sum`. Hazard evaluation skips provider
+  observations older than 90 minutes or whose timestamp cannot be verified;
+  repeat alerts are emitted only after a fresh reading clears and later
+  re-triggers the threshold. This freshness limit is an initial engineering
+  default, not a validated operational standard.
 - **Sharing:** Shared reports are retrieved through the restricted
   `get_shared_report` RPC, which returns only active, unexpired reports.
 

@@ -7,7 +7,13 @@ import {
   normalizeNumericFields,
 } from "./satellite-analysis.ts";
 import { checkNarrativeNumbers } from "./narrative-guard.ts";
-import { determineHazardSeverity, getProviderObservationTime } from "./hazard-severity.ts";
+import {
+  determineHazardSeverity,
+  getHazardThresholdTransition,
+  getProviderObservationTime,
+  getProviderObservationTimestamp,
+  isProviderObservationFresh,
+} from "./hazard-severity.ts";
 import { groqChatCompletion } from "./groq-client.ts";
 import { getLandsatSourceForDate, parseLandsatStatistics } from "./earth-engine-statistics.ts";
 import { fetchSpectralStatistics } from "./sentinel-statistics.ts";
@@ -154,6 +160,43 @@ Deno.test("provider observation time is read from the stored raw response", () =
     "2026-11-23T09:00",
   );
   assertEquals(getProviderObservationTime({ observation_date: "2026-11-23T09:10:00Z" }), null);
+});
+
+Deno.test("provider local time is converted to UTC using the stored offset", () => {
+  assertEquals(
+    getProviderObservationTimestamp({
+      raw_data: {
+        utc_offset_seconds: 3600,
+        current: { time: "2026-12-11T09:00" },
+      },
+    }),
+    Date.parse("2026-12-11T08:00:00.000Z"),
+  );
+  assertEquals(
+    getProviderObservationTimestamp({
+      raw_data: { current: { time: "2026-12-11T09:00" } },
+    }),
+    null,
+  );
+});
+
+Deno.test("stale, invalid, and excessively future-dated provider observations are rejected", () => {
+  const observation = (time: string, utcOffsetSeconds = 0) => ({
+    raw_data: { utc_offset_seconds: utcOffsetSeconds, current: { time } },
+  });
+  const now = Date.parse("2026-12-11T09:30:00.000Z");
+
+  assert(isProviderObservationFresh(observation("2026-12-11T09:00"), now));
+  assert(!isProviderObservationFresh(observation("2026-12-11T07:00"), now));
+  assert(!isProviderObservationFresh(observation("2026-12-11T10:00"), now));
+  assert(!isProviderObservationFresh(observation("invalid"), now));
+});
+
+Deno.test("threshold transition detection only signals entry and recovery", () => {
+  assertEquals(getHazardThresholdTransition(false, true), "triggered");
+  assertEquals(getHazardThresholdTransition(true, false), "cleared");
+  assertEquals(getHazardThresholdTransition(true, true), "unchanged");
+  assertEquals(getHazardThresholdTransition(false, false), "unchanged");
 });
 
 Deno.test("Sentinel Hub statistics are parsed from a mocked API response", async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { BoundaryGeometry } from "@/types/geospatial";
+import type { BoundaryGeometry, LiveUserLocation } from "@/types/geospatial";
 import type { ImportedGeoJSON, ImportedRasterOverlay } from "@/types/importedGeoJSON";
 import { MAP_STYLE_URL, TERRAIN_TILE_URL } from "@/utils/mapConfig";
 import { reverseLookup } from "@/utils/locationSearch";
@@ -74,6 +74,7 @@ interface MapLibreMapProps {
   selectionMode?: boolean;
   selectedArea?: { lat: number; lng: number; radius?: number } | null;
   selectedBoundary?: BoundaryGeometry | null;
+  liveLocation?: LiveUserLocation | null;
   is3DEnabled?: boolean;
   activeHeatmapLayer?: HeatmapLayerType;
   showFullscreenControl?: boolean;
@@ -93,6 +94,7 @@ const MapLibreMap = forwardRef<MapLibreMapHandle, MapLibreMapProps>(({
   selectionMode = false,
   selectedArea = null,
   selectedBoundary = null,
+  liveLocation = null,
   is3DEnabled = false,
   activeHeatmapLayer = "none",
   showFullscreenControl = false,
@@ -101,6 +103,9 @@ const MapLibreMap = forwardRef<MapLibreMapHandle, MapLibreMapProps>(({
 }, ref) => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const liveLocationMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const initialViewRef = useRef({ center, zoom });
+  initialViewRef.current = { center, zoom };
   const markersRef = useRef<maplibregl.Marker[]>([]);
   // Cache of the last successfully-rendered frame, refreshed whenever the map
   // finishes a render (its 'idle' event). Report snapshots read from this
@@ -132,8 +137,8 @@ const MapLibreMap = forwardRef<MapLibreMapHandle, MapLibreMapProps>(({
     const map = new maplibregl.Map({
       container: mapRef.current,
       style: MAP_STYLE_URL,
-      center: [center[1], center[0]], // MapLibre uses [lng, lat]
-      zoom: zoom,
+      center: [initialViewRef.current.center[1], initialViewRef.current.center[0]], // MapLibre uses [lng, lat]
+      zoom: initialViewRef.current.zoom,
       pitch: 0,
       bearing: 0,
       maxPitch: 85,
@@ -187,7 +192,7 @@ const MapLibreMap = forwardRef<MapLibreMapHandle, MapLibreMapProps>(({
         setMapLoaded(false);
       }
     };
-  }, [center, onMapReady, showFullscreenControl, showGeolocateControl, zoom]);
+  }, [onMapReady, showFullscreenControl, showGeolocateControl]);
 
   // Handle 3D mode toggle - add/remove terrain dynamically
   useEffect(() => {
@@ -274,7 +279,31 @@ const MapLibreMap = forwardRef<MapLibreMapHandle, MapLibreMapProps>(({
     } catch (error) {
       console.warn("Error updating map center:", error);
     }
-  }, [center, zoom, is3DEnabled]);
+  }, [center, zoom, is3DEnabled, mapLoaded]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !mapLoaded) return;
+
+    if (!liveLocation) {
+      liveLocationMarkerRef.current?.remove();
+      liveLocationMarkerRef.current = null;
+      return;
+    }
+
+    let marker = liveLocationMarkerRef.current;
+    if (!marker) {
+      marker = new maplibregl.Marker({ color: "#2563eb" })
+        .setPopup(new maplibregl.Popup({ offset: 25 }).setText("Your live location"))
+        .addTo(map);
+      liveLocationMarkerRef.current = marker;
+    }
+
+    marker.setLngLat([liveLocation.lng, liveLocation.lat]);
+    marker.getPopup()?.setText(
+      `Your live location (accuracy ±${Math.round(liveLocation.accuracyMeters)} m)`
+    );
+  }, [liveLocation, mapLoaded]);
 
   // Handle selection mode clicks
   useEffect(() => {
