@@ -11,23 +11,6 @@ type Message = {
   content: string;
 };
 
-const generateLocalAssistantResponse = (query: string): string => {
-  const q = query.toLowerCase();
-  if (q.includes("deforest") || q.includes("tree") || q.includes("forest")) {
-    return "To analyze deforestation on GeoPulse, navigate to **GeoWitness**, select **Deforestation** under Event Types, select your region on the interactive map, and set the temporal window. GeoPulse processes multi-spectral Sentinel-2 bands (NIR & Red) to calculate NDVI variance and detect vegetation canopy degradation.";
-  }
-  if (q.includes("flood") || q.includes("water") || q.includes("rain")) {
-    return "GeoPulse detects surface water flooding using the Normalized Difference Water Index (NDWI) derived from Sentinel-2 imagery. In **GeoWitness**, select **Flood** to map surface water expansion and inundated agricultural or urban land.";
-  }
-  if (q.includes("ndvi")) {
-    return "NDVI (Normalized Difference Vegetation Index) quantifies vegetation health: `NDVI = (NIR - Red) / (NIR + Red)`. High values (0.5 to 0.8) indicate dense, healthy canopy cover, while low values represent bare soil, urban structures, or water bodies.";
-  }
-  if (q.includes("drought") || q.includes("arid") || q.includes("dry")) {
-    return "Drought tracking on GeoPulse integrates multi-spectral vegetation condition index (VCI) and soil moisture anomalies over time to provide early warnings for agricultural risk.";
-  }
-  return `GeoPulse provides AI-driven environmental intelligence across satellite datasets. You can execute natural language environmental searches in **GeoSearch**, perform Sentinel-2 satellite change analysis in **GeoWitness**, or upload geospatial files for custom evaluation. How can I assist you with your research?`;
-};
-
 const AIAssistant = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -58,20 +41,31 @@ const AIAssistant = () => {
     if (!input.trim() || isLoading) return;
 
     const userMessage: Message = { role: "user", content: input.trim() };
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage, { role: "assistant", content: "" }]);
     setInput("");
     setIsLoading(true);
 
     let assistantContent = "";
 
     try {
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const supabaseKey = (
+        import.meta.env.VITE_SUPABASE_ANON_KEY ||
+        import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+        ""
+      ).trim();
+      if (!supabaseUrl || !supabaseKey) {
+        throw new Error("Supabase is not configured for the AI assistant.");
+      }
+
       const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-assistant`,
+        `${supabaseUrl.replace(/\/$/, "")}/functions/v1/ai-assistant`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${(import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "").trim()}`,
+            apikey: supabaseKey,
+            Authorization: `Bearer ${supabaseKey}`,
           },
           body: JSON.stringify({
             messages: [...messages, userMessage].map((m) => ({
@@ -91,9 +85,6 @@ const AIAssistant = () => {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-
-      // Add empty assistant message to update
-      setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
       while (true) {
         const { done, value } = await reader.read();
@@ -133,10 +124,28 @@ const AIAssistant = () => {
           }
         }
       }
+      if (!assistantContent.trim()) {
+        throw new Error("The AI assistant returned an empty response.");
+      }
     } catch (error) {
-      console.warn("AI Assistant streaming endpoint unreachable. Generating local intelligent response:", error);
-      const fallbackReply = generateLocalAssistantResponse(userMessage.content);
-      setMessages((prev) => [...prev, { role: "assistant", content: fallbackReply }]);
+      console.error("GeoPulse AI request failed:", error);
+      const errorMessage = "I couldn't reach the GeoPulse AI service. Please try again later.";
+      setMessages((prev) => {
+        const updated = [...prev];
+        const lastIndex = updated.length - 1;
+        const lastMessage = updated[lastIndex];
+        if (lastMessage?.role === "assistant") {
+          updated[lastIndex] = {
+            role: "assistant",
+            content: assistantContent
+              ? `${assistantContent}\n\n${errorMessage}`
+              : errorMessage,
+          };
+          return updated;
+        }
+        return [...updated, { role: "assistant", content: errorMessage }];
+      });
+      toast.error(errorMessage);
     } finally {
       setIsLoading(false);
     }

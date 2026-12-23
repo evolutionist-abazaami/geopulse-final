@@ -34,6 +34,8 @@ export const HAZARD_SEVERITY_RATIO_THRESHOLDS = {
   critical: 1.5,
 } as const;
 export const MAX_HAZARD_OBSERVATION_DISTANCE_KM = 25;
+export const MAX_HAZARD_OBSERVATION_AGE_MS = 90 * 60 * 1000;
+export const MAX_HAZARD_OBSERVATION_FUTURE_SKEW_MS = 15 * 60 * 1000;
 
 export const SENTINEL_2_SENSOR = "Sentinel-2 MSI L2A";
 export const SENTINEL_2_START_DATE = new Date("2015-06-23T00:00:00.000Z");

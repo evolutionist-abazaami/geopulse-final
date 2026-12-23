@@ -48,6 +48,9 @@ function NotificationsCard() {
   return (
     <SettingsCard title="Notifications" description="Choose how and when you receive alerts">
       <div className="space-y-4">
+        <p className="text-xs text-muted-foreground">
+          These preferences are saved, but notification delivery and dashboard filtering are not wired up yet. Alerts appear in Early Warning; live toasts require the page to be open.
+        </p>
         <div className="flex items-center justify-between">
           <Label className="text-sm">Show alerts on dashboard</Label>
           <Switch checked={prefs.dashboard_enabled} onCheckedChange={(v) => save({ ...prefs, dashboard_enabled: v })} />

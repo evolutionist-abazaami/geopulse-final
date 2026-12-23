@@ -347,6 +347,7 @@ export type Database = {
           hazard_type: string
           id: string
           is_active: boolean
+          is_triggered: boolean
           lat: number
           lng: number
           metric: string
@@ -361,6 +362,7 @@ export type Database = {
           hazard_type: string
           id?: string
           is_active?: boolean
+          is_triggered?: boolean
           lat: number
           lng: number
           metric: string
@@ -375,6 +377,7 @@ export type Database = {
           hazard_type?: string
           id?: string
           is_active?: boolean
+          is_triggered?: boolean
           lat?: number
           lng?: number
           metric?: string

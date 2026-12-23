@@ -116,9 +116,13 @@ by the analysis endpoint.
   boundary comparisons).
 - `daily_rain_sum` is read from the matching date in the stored Open-Meteo
   daily response. Other metrics are read from weather-observation columns.
-  Alert descriptions now include provider source/time and record-ingestion
-  time. There is still no maximum observation-age filter. An unresolved alert
-  for the same threshold suppresses another alert.
+  Alert descriptions include provider source/time in UTC, provider age, and
+  record-ingestion time. Evaluation skips provider observations older than 90
+  minutes, lacking a verifiable timestamp, or more than 15 minutes in the
+  future. The 90-minute limit is an engineering default that still needs
+  metric-specific operational validation. Persisted threshold state prevents
+  repeat alerts until a fresh observation clears and later re-triggers the
+  condition; a partial unique index prevents concurrent active duplicates.
 
 Alert severity is symmetric distance from the threshold, regardless of
 whether crossing above or below is dangerous. There are no hazard-specific

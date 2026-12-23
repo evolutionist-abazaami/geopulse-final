@@ -16,3 +16,10 @@ export interface GeocodedPlace {
   geometry?: BoundaryGeometry;
   source: "nominatim";
 }
+
+export interface LiveUserLocation {
+  lat: number;
+  lng: number;
+  accuracyMeters: number;
+  capturedAt: string;
+}

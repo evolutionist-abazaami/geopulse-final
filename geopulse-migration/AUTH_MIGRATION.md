@@ -1,14 +1,14 @@
-# Authentication: Lovable Cloud Auth → standard Supabase Auth
+# Authentication migration to standard Supabase Auth
 
-Only **one** file in GeoPulse depends on Lovable auth: `src/integrations/lovable/index.ts`,
-used by `src/pages/Auth.tsx` for the Google sign-in button. Email/password sign-in
-already uses plain `supabase.auth.*` and needs no changes.
+The previous hosted-auth adapter was used by `src/pages/Auth.tsx` for Google
+sign-in. Email/password sign-in already uses `supabase.auth.*` and needs no
+changes.
 
 ## 1. Configure providers in your own Supabase project
 
 Dashboard → Authentication → Providers:
 
-- **Email**: enabled. Decide on "Confirm email" (Lovable Cloud had it on).
+- **Email**: enabled. Decide whether to require email confirmation.
 - **Google**: create OAuth credentials in Google Cloud Console
   (Consent screen + OAuth Client ID → Web application).
   - Authorized redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
@@ -17,15 +17,9 @@ Dashboard → Authentication → Providers:
   - Site URL: `https://your-domain.com`
   - Redirect URLs: `https://your-domain.com/**`, `http://localhost:8080/**`
 
-## 2. Replace the Lovable auth shim
+## 2. Use Supabase Auth directly
 
-Delete `src/integrations/lovable/` entirely, then in `src/pages/Auth.tsx`:
-
-```diff
--import { lovable } from "@/integrations/lovable";
-```
-
-and replace the Google handler body with:
+Replace the previous Google sign-in helper in `src/pages/Auth.tsx` with:
 
 ```ts
 const { error } = await supabase.auth.signInWithOAuth({
@@ -38,12 +32,6 @@ if (error) {
   toast({ title: "Google sign-in failed", description: error.message, variant: "destructive" });
 }
 // On success the browser redirects; onAuthStateChange delivers the session on return.
-```
-
-Then remove the dependency:
-
-```bash
-npm remove @lovable.dev/cloud-auth-js
 ```
 
 ## 3. Password reset (currently missing)
@@ -59,13 +47,14 @@ await supabase.auth.resetPasswordForEmail(email, {
 
 ## 4. Migrating existing users
 
-Lovable Cloud runs on managed Supabase, so `auth.users` is a normal Supabase table.
+The previous hosted service used Supabase Auth, so `auth.users` is a normal
+Supabase table.
 
 - **Same project, just detached hosting** → nothing to do; users come along.
 - **New Supabase project** → you cannot read `auth.users` password hashes from
-  Lovable Cloud. Options:
-  1. Ask Lovable support for an `auth.users` export (hashes are bcrypt and are
-     accepted by Supabase's `auth.users` import), or
+  the old project. Options:
+  1. Request an `auth.users` export from the previous provider (hashes are
+     bcrypt and are accepted by Supabase's `auth.users` import), or
   2. Re-invite users: create rows with the Admin API
      (`supabase.auth.admin.createUser({ email, email_confirm: true })`) preserving
      the original `id` (critical — every RLS policy keys off `user_id`), then send

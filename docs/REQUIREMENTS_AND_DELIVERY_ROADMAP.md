@@ -104,11 +104,13 @@ confidence is no longer fabricated when absent/invalid, the UI labels any
 remaining score as uncalibrated model self-report, and failed analysis is
 presented as unavailable rather than complete. The early-warning UI now
 identifies Open-Meteo data as provider data rather than GeoPulse field
-observations, discloses the lack of an age cutoff, and exposes provider and
-ingestion timestamps in alert descriptions. These are scoped corrections,
-not completion of Stage 1. Sparse-sample NDVI projections and R²-derived
-confidence are also disabled pending independent validation. A maximum-age
-cutoff still requires a hazard/metric-specific approved value.
+observations and exposes provider and ingestion timestamps in alert
+descriptions. Hazard evaluation now rejects unverifiable or stale provider
+timestamps (90-minute default) and tracks threshold entry/recovery to prevent
+repeat alerts during one continuous event. These are scoped corrections, not
+completion of Stage 1. Sparse-sample NDVI projections and R²-derived confidence
+are also disabled pending independent validation. The freshness default still
+requires metric-specific validation with the pilot owner.
 
 **Work**
 
@@ -118,8 +120,8 @@ cutoff still requires a hazard/metric-specific approved value.
   source/product, timestamp/date range, AOI, processing method, and missing
   data/fallback reason.
 - Distinguish Open-Meteo provider products from field observations; expose
-  source/provider/ingestion times. Set metric-specific maximum ages with the
-  pilot owner before stale data can trigger an operational alert.
+  source/provider/ingestion times. Validate or replace the current 90-minute
+  freshness default with metric-specific limits before operational use.
 - Separate analysis status from narrative status. A generated explanation
   must never make unavailable measurements appear measured.
 - Keep projections and R²-derived confidence unavailable unless a future

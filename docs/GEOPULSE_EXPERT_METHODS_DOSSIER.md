@@ -204,10 +204,15 @@ validated impact category.
 - `daily_rain_sum` is extracted from the daily provider response for the date
   matching Open-Meteo `current.time`. Other metrics are read from stored
   observation columns.
-- No maximum record-age cutoff is implemented. Alert descriptions include
-  provider source/time and record-ingestion time so these can be reviewed;
-  the alert may still be based on stale data.
-- An unresolved alert for the same threshold suppresses another alert.
+- Provider timestamps are converted to UTC using the stored provider offset
+  when needed. Records older than 90 minutes, more than 15 minutes in the
+  future, or lacking a verifiable timestamp are skipped. The 90-minute cutoff
+  is an engineering default that requires metric-specific validation.
+- Threshold trigger state is persisted; a sustained condition does not create
+  repeat alerts after a user resolves one. A new alert can be emitted after a
+  fresh reading clears the condition and a later reading triggers it again.
+  A partial unique index also prevents concurrent unresolved alerts for one
+  threshold.
 
 Hazard severity uses:
 

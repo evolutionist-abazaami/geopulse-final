@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { ArrowUp, Loader2 } from "lucide-react";
+import { ArrowUp, Loader2, MapPin, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -51,7 +51,17 @@ const markdownComponents = {
 };
 
 export function AiPanel() {
-  const { messages, input, setInput, isLoading, sendMessage } = useAiAssistant();
+  const {
+    messages,
+    input,
+    setInput,
+    isLoading,
+    sendMessage,
+    location,
+    isSharingLocation,
+    startSharingLocation,
+    stopSharingLocation,
+  } = useAiAssistant();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -110,6 +120,35 @@ export function AiPanel() {
             </div>
           </div>
         )}
+      </div>
+
+      <div className="border-t border-gray-200 dark:border-border-subtle px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={isSharingLocation ? stopSharingLocation : startSharingLocation}
+            className={cn(
+              "flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] transition-colors",
+              isSharingLocation
+                ? "bg-blue-50 text-blue-700 dark:bg-brand-dim dark:text-brand"
+                : "text-gray-600 hover:bg-gray-100 dark:text-v2-secondary dark:hover:bg-surface-2"
+            )}
+            aria-pressed={isSharingLocation}
+          >
+            {isSharingLocation ? <X className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
+            {isSharingLocation ? "Stop sharing" : "Share my live location"}
+          </button>
+          {isSharingLocation && (
+            <span className="truncate text-[11px] text-gray-500 dark:text-v2-muted">
+              {location
+                ? `Live · ±${Math.round(location.accuracyMeters)} m`
+                : "Waiting for GPS…"}
+            </span>
+          )}
+        </div>
+        <p className="mt-1 text-[10px] leading-relaxed text-gray-400 dark:text-v2-muted">
+          When enabled, your latest coordinates are included with AI questions and shown on the map. They are not saved to your account.
+        </p>
       </div>
 
       <div className="border-t border-gray-200 dark:border-border-subtle p-3 flex gap-2">

@@ -5,7 +5,9 @@ import { MAX_HAZARD_OBSERVATION_DISTANCE_KM } from "../_shared/analysis-constant
 import {
   determineHazardSeverity,
   distanceKilometers,
-  getProviderObservationTime,
+  getHazardThresholdTransition,
+  getProviderObservationTimestamp,
+  isProviderObservationFresh,
 } from "../_shared/hazard-severity.ts";
 
 const corsHeaders = {
@@ -189,6 +191,7 @@ serve(async (req) => {
     }
 
     const alertsCreated = [];
+    let thresholdsSkippedStaleData = 0;
 
     for (const threshold of thresholds) {
       const latitudeDelta = MAX_HAZARD_OBSERVATION_DISTANCE_KM / 111.32;
@@ -210,25 +213,57 @@ serve(async (req) => {
       }
       if (!observations || observations.length === 0) continue;
 
-      const obs = findNearestObservation(observations, threshold.lat, threshold.lng);
+      const freshObservations = observations.filter((observation) => isProviderObservationFresh(observation));
+      if (freshObservations.length === 0) {
+        thresholdsSkippedStaleData++;
+        continue;
+      }
+
+      const obs = findNearestObservation(freshObservations, threshold.lat, threshold.lng);
       if (!obs) continue;
       const metricValue = getMetricValue(obs, threshold.metric);
 
       if (metricValue === null || metricValue === undefined) continue;
 
       const isTriggered = evaluateOperator(metricValue, threshold.operator, threshold.threshold_value);
+      const transition = getHazardThresholdTransition(threshold.is_triggered, isTriggered);
 
-      if (!isTriggered) continue;
+      if (transition === "cleared") {
+        const { error: stateError } = await supabase
+          .from("monitoring_thresholds")
+          .update({ is_triggered: false })
+          .eq("id", threshold.id);
+        if (stateError) {
+          console.error(`Failed to clear trigger state for threshold ${threshold.id}:`, stateError.message);
+        }
+        continue;
+      }
+      if (transition === "unchanged") continue;
+      const providerTimestamp = getProviderObservationTimestamp(obs);
+      if (providerTimestamp === null) continue;
 
       // Check if we already have an unresolved alert for this threshold
-      const { data: existingAlerts } = await supabase
+      const { data: existingAlerts, error: existingAlertError } = await supabase
         .from("hazard_alerts")
         .select("id")
         .eq("threshold_id", threshold.id)
         .eq("is_resolved", false)
         .limit(1);
 
-      if (existingAlerts && existingAlerts.length > 0) continue;
+      if (existingAlertError) {
+        console.error(`Failed to check existing alerts for threshold ${threshold.id}:`, existingAlertError.message);
+        continue;
+      }
+      if (existingAlerts && existingAlerts.length > 0) {
+        const { error: stateError } = await supabase
+          .from("monitoring_thresholds")
+          .update({ is_triggered: true })
+          .eq("id", threshold.id);
+        if (stateError) {
+          console.error(`Failed to update trigger state for threshold ${threshold.id}:`, stateError.message);
+        }
+        continue;
+      }
 
       const severity = determineHazardSeverity(metricValue, threshold.threshold_value);
 
@@ -242,7 +277,8 @@ serve(async (req) => {
       );
 
       const observationSource = typeof obs.data_source === "string" ? obs.data_source : "unknown";
-      const providerTime = getProviderObservationTime(obs) ?? "unavailable";
+      const providerTime = new Date(providerTimestamp).toISOString();
+      const providerAgeMinutes = Math.max(0, Math.round((Date.now() - providerTimestamp) / 60_000));
       const ingestedAt = typeof obs.observation_date === "string" ? obs.observation_date : "unavailable";
       const alert = {
         user_id: threshold.user_id,
@@ -256,7 +292,7 @@ serve(async (req) => {
         description: [
           `${threshold.metric} reading of ${metricValue} has exceeded the threshold of ${threshold.threshold_value} (${threshold.operator}).`,
           `Source: ${observationSource}.`,
-          `Provider time: ${providerTime}.`,
+          `Provider time: ${providerTime} (${providerAgeMinutes} minutes old, UTC).`,
           `Record ingested: ${ingestedAt}.`,
         ].join(" "),
         metric_name: threshold.metric,
@@ -271,6 +307,23 @@ serve(async (req) => {
 
       if (!insertError) {
         alertsCreated.push(alert);
+        const { error: stateError } = await supabase
+          .from("monitoring_thresholds")
+          .update({ is_triggered: true })
+          .eq("id", threshold.id);
+        if (stateError) {
+          console.error(`Failed to update trigger state for threshold ${threshold.id}:`, stateError.message);
+        }
+      } else if (insertError.code === "23505") {
+        const { error: stateError } = await supabase
+          .from("monitoring_thresholds")
+          .update({ is_triggered: true })
+          .eq("id", threshold.id);
+        if (stateError) {
+          console.error(`Failed to update trigger state after duplicate alert for threshold ${threshold.id}:`, stateError.message);
+        }
+      } else {
+        console.error(`Failed to insert alert for threshold ${threshold.id}:`, insertError.message);
       }
     }
 
@@ -278,6 +331,7 @@ serve(async (req) => {
       JSON.stringify({
         success: true,
         thresholds_evaluated: thresholds.length,
+        thresholds_skipped_stale_data: thresholdsSkippedStaleData,
         alerts_created: alertsCreated.length,
         alerts: alertsCreated,
       }),

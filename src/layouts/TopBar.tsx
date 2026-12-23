@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, CircleHelp, MessageCircle, Sun, Moon, User, Settings, LogOut } from "lucide-react";
+import { Bell, CircleHelp, MapPin, MessageCircle, Sun, Moon, User, Settings, LogOut, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { useLiveLocation } from "@/contexts/LiveLocationContext";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import LocationSearch from "@/components/LocationSearch";
 import { useMapContext } from "@/contexts/MapContext";
@@ -64,6 +65,7 @@ function UserAvatar() {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const { theme, setTheme } = useTheme();
+  const { stopSharingLocation } = useLiveLocation();
   const isDark = theme === "dark";
 
   useEffect(() => {
@@ -121,7 +123,15 @@ function UserAvatar() {
             </div>
 
             <div className="p-1">
-              <DropdownItem icon={LogOut} label="Sign out" onClick={() => supabase.auth.signOut()} className="text-red-500 dark:text-critical hover:bg-red-50 dark:hover:bg-critical-dim" />
+              <DropdownItem
+                icon={LogOut}
+                label="Sign out"
+                onClick={() => {
+                  stopSharingLocation();
+                  void supabase.auth.signOut();
+                }}
+                className="text-red-500 dark:text-critical hover:bg-red-50 dark:hover:bg-critical-dim"
+              />
             </div>
           </div>
         </>
@@ -133,6 +143,7 @@ function UserAvatar() {
 export function TopBar() {
   const mapCtx = useMapContext();
   const rightPanel = useRightPanel();
+  const { isSharingLocation, location, stopSharingLocation } = useLiveLocation();
   const navigate = useNavigate();
 
   const handleLocationSelect = (place: GeocodedPlace) => {
@@ -167,6 +178,21 @@ export function TopBar() {
       </div>
 
       <div className="flex items-center gap-1 ml-auto">
+        {isSharingLocation && (
+          <div className="flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-1 text-[11px] text-blue-700 dark:bg-brand-dim dark:text-brand">
+            <MapPin className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{location ? "Live location on" : "Locating…"}</span>
+            <button
+              type="button"
+              onClick={stopSharingLocation}
+              title="Stop sharing live location"
+              aria-label="Stop sharing live location"
+              className="rounded p-0.5 hover:bg-blue-100 dark:hover:bg-brand/20"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
         <TopBarIconButton
           icon={Bell}
           onClick={() => navigate("/early-warning")}

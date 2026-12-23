@@ -5,7 +5,7 @@
 > those paths rather than the legacy function copies in this directory.
 
 Everything needed to run GeoPulse on your own Supabase project (hosted or
-self-hosted) with no dependency on Lovable.
+self-hosted) with standard Supabase Auth and direct external-service calls.
 
 ```
 geopulse-migration/
@@ -14,8 +14,8 @@ geopulse-migration/
 ├── migrations/               # the same SQL split into 12 ordered CLI migrations
 ├── functions/                # all 7 Edge Functions (Deno source)
 ├── .env.example              # every environment variable, frontend + server
-├── AUTH_MIGRATION.md         # Lovable Cloud Auth → standard Supabase Auth
-└── LOVABLE_DEPENDENCIES.md   # what to delete from the app code
+├── AUTH_MIGRATION.md         # configure standard Supabase Auth
+└── LEGACY_DEPENDENCIES.md    # migration status and deployment notes
 ```
 
 ## Database objects covered
@@ -75,7 +75,8 @@ supabase secrets set GROQ_API_KEY=... GEMINI_API_KEY=... \
 ```
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and
-`SUPABASE_DB_URL` are injected automatically. Do **not** set `LOVABLE_API_KEY`.
+`SUPABASE_DB_URL` are injected automatically. Configure only the external
+service keys listed above.
 
 ### 5. Point the frontend at your project
 
@@ -87,9 +88,9 @@ Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL`,
 Follow `AUTH_MIGRATION.md` (Google OAuth credentials, redirect URLs, user
 export, and the one code change in `src/pages/Auth.tsx`).
 
-### 7. Strip Lovable
+### 7. Review legacy dependencies
 
-Follow `LOVABLE_DEPENDENCIES.md` (2 npm packages, 1 folder, 2 small diffs).
+See `LEGACY_DEPENDENCIES.md` for current deployment guidance.
 
 ### 8. Move existing data (optional)
 
@@ -122,4 +123,4 @@ Storage objects in `demo-recordings` must be re-uploaded under the same
 | Nominatim / OSM | geocoding | none (respect usage policy; self-host for volume) |
 | MapLibre + Terrarium DEM tiles | map rendering | none |
 
-None of these are proxied through Lovable — the app calls them directly.
+These services are called directly by the app or its Edge Functions.
